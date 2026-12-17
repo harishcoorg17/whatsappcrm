@@ -164,6 +164,8 @@ const CONTEXT: CustomerContext = {
     paymentStatus: 'paid',
     isUpcoming: true,
   },
+  bookings: [],
+  quotes: [],
 };
 
 const loadConfig = vi.fn();

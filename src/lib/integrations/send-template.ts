@@ -29,6 +29,8 @@ const MAX_PARAM_LENGTH = 1024;
 const MAX_HEADER_TEXT_LENGTH = 200;
 const MAX_CONTACT_NAME_LENGTH = 120;
 const MAX_PHONE_INPUT_LENGTH = 32;
+const MAX_MEDIA_URL_LENGTH = 2048;
+const MAX_FILENAME_LENGTH = 240;
 
 export interface SendTemplateInput {
   to: string;
@@ -37,6 +39,8 @@ export interface SendTemplateInput {
   reference: string;
   params: string[];
   headerText?: string;
+  headerMediaUrl?: string;
+  headerMediaFilename?: string;
   buttonParams?: Record<number, string>;
   contactName?: string;
 }
@@ -109,6 +113,29 @@ export function parseSendTemplateBody(raw: unknown): ParseResult {
     headerText = body.header_text;
   }
 
+  let headerMediaUrl: string | undefined;
+  if (body.header_media_url !== undefined) {
+    if (
+      typeof body.header_media_url !== 'string' ||
+      !body.header_media_url.startsWith('https://') ||
+      body.header_media_url.length > MAX_MEDIA_URL_LENGTH
+    ) {
+      return fail('"header_media_url" must be an https link.');
+    }
+    headerMediaUrl = body.header_media_url;
+  }
+
+  let headerMediaFilename: string | undefined;
+  if (body.header_media_filename !== undefined) {
+    if (
+      typeof body.header_media_filename !== 'string' ||
+      body.header_media_filename.length > MAX_FILENAME_LENGTH
+    ) {
+      return fail('"header_media_filename" must be a short string.');
+    }
+    headerMediaFilename = body.header_media_filename;
+  }
+
   let buttonParams: Record<number, string> | undefined;
   if (body.button_params !== undefined) {
     const source = body.button_params;
@@ -148,6 +175,8 @@ export function parseSendTemplateBody(raw: unknown): ParseResult {
       reference,
       params,
       headerText,
+      headerMediaUrl,
+      headerMediaFilename,
       buttonParams,
       contactName,
     },
@@ -295,6 +324,15 @@ export async function executeSendTemplate(params: {
     );
   }
 
+  // A file sent to a template without a media header would be dropped without a word.
+  if (input.headerMediaUrl && (!template.header_type || template.header_type === 'text')) {
+    return failure(
+      'invalid_params',
+      `Template "${input.templateName}" has no media header, so the file cannot be attached.`,
+      422
+    );
+  }
+
   // 4. Phone number.
   const phone = sanitizePhoneForMeta(input.to);
   if (!isValidE164(phone)) {
@@ -328,6 +366,8 @@ export async function executeSendTemplate(params: {
       messageParams: {
         body: input.params,
         headerText: input.headerText,
+        headerMediaUrl: input.headerMediaUrl,
+        headerMediaFilename: input.headerMediaFilename,
         buttonParams: input.buttonParams,
       },
     });

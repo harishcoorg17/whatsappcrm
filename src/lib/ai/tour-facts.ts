@@ -10,7 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { hostFromTemplate, readCapped } from '@/lib/flows/http-fetch';
 import { loadTenantApiBase, publicHostGuard } from '@/lib/flows/tenant-api';
-import { findLatestTourEnquiry, titleToSlug } from './tour-enquiry';
+import { enquirySlug, findLatestTourEnquiry } from './tour-enquiry';
 import { isAiProvider } from './providers';
 
 const TIMEOUT_MS = 5_000;
@@ -136,12 +136,11 @@ export function formatTourFacts(payload: unknown): string | null {
 
 export async function fetchTourFacts(params: {
   apiBase: string;
-  title: string;
+  slug: string;
   fetchImpl?: typeof fetch;
   hostGuard?: (host: string) => Promise<boolean>;
 }): Promise<string | null> {
-  const { apiBase, title, fetchImpl = fetch, hostGuard } = params;
-  const slug = titleToSlug(title);
+  const { apiBase, slug, fetchImpl = fetch, hostGuard } = params;
   const host = hostFromTemplate(apiBase);
   if (!slug || !host) return null;
   if (hostGuard && !(await hostGuard(host))) return null;
@@ -181,7 +180,7 @@ export async function loadTourKnowledge(params: {
   if (!apiBase) return null;
   return fetchTourFacts({
     apiBase,
-    title: enquiry.title,
+    slug: enquirySlug(enquiry),
     hostGuard: publicHostGuard,
   });
 }

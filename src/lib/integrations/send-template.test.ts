@@ -24,6 +24,8 @@ describe('parseSendTemplateBody', () => {
         reference: 'booking-123:confirmation',
         params: ['Asha', 'Kerala'],
         headerText: undefined,
+        headerMediaUrl: undefined,
+        headerMediaFilename: undefined,
         buttonParams: undefined,
         contactName: undefined,
       },
@@ -72,6 +74,33 @@ describe('parseSendTemplateBody', () => {
     ['a param that is too long', { ...valid, params: ['x'.repeat(1025)] }],
   ])('rejects %s', (_label, body) => {
     expect(parseSendTemplateBody(body).ok).toBe(false);
+  });
+});
+
+describe('media header', () => {
+  const base = { to: '+919876543210', template_name: 't', reference: 'r' };
+
+  it('accepts an https file link and name', () => {
+    expect(
+      parseSendTemplateBody({ ...base, header_media_url: 'https://x.test/a.pdf', header_media_filename: 'a.pdf' })
+    ).toMatchObject({ ok: true, value: { headerMediaUrl: 'https://x.test/a.pdf', headerMediaFilename: 'a.pdf' } });
+  });
+
+  it('rejects a link that is not https', () => {
+    expect(parseSendTemplateBody({ ...base, header_media_url: 'http://x.test/a.pdf' }).ok).toBe(false);
+  });
+
+  it('passes the file to the sender, and refuses a template that cannot carry it', async () => {
+    const input = { ...INPUT, headerMediaUrl: 'https://x.test/a.pdf', headerMediaFilename: 'a.pdf' };
+    expect(await run(input)).toMatchObject({ ok: false, code: 'invalid_params' });
+    expect(sendTemplate).not.toHaveBeenCalled();
+
+    state.template = approvedTemplate({ header_type: 'document' });
+    await run(input);
+    expect(sendTemplate.mock.calls[0][0].messageParams).toMatchObject({
+      headerMediaUrl: 'https://x.test/a.pdf',
+      headerMediaFilename: 'a.pdf',
+    });
   });
 });
 

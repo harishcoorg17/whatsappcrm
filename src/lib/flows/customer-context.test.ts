@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   contextToVars,
   fetchCustomerContext,
+  findBookingForTour,
+  findQuoteForTour,
   parseCustomerContext,
   type CustomerContext,
 } from './customer-context';
@@ -273,5 +275,83 @@ describe('fetchCustomerContext', () => {
       await fetchCustomerContext({ ...base, phone: '', fetchImpl })
     ).toBeNull();
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('findBookingForTour', () => {
+  const booking = (over: Record<string, unknown>) => ({ ...PRIMARY, ...over });
+  const contextWith = (bookings: Array<Record<string, unknown>>) =>
+    parseCustomerContext({ ...FOUND, bookings }) as CustomerContext;
+
+  it('keeps every listed booking when parsing', () => {
+    const context = contextWith([
+      booking({}),
+      booking({ reference: 'B2', tour_slug: 'goa' }),
+    ]);
+    expect(context.bookings.map((b) => b.reference)).toEqual(['B1111111', 'B2']);
+  });
+
+  it('finds the booking for the tour, not the soonest trip overall', () => {
+    const context = contextWith([
+      booking({ reference: 'GOA', tour_slug: 'goa', start_date: '2026-12-02' }),
+      booking({ reference: 'KER', tour_slug: 'the-kerala-odyssey', start_date: '2027-01-10' }),
+    ]);
+    expect(findBookingForTour(context, 'the-kerala-odyssey')?.reference).toBe('KER');
+  });
+
+  it('prefers the soonest upcoming booking of that tour over a past one', () => {
+    const context = contextWith([
+      booking({ reference: 'PAST', start_date: '2025-01-10', is_upcoming: false }),
+      booking({ reference: 'LATER', start_date: '2027-03-01' }),
+      booking({ reference: 'SOON', start_date: '2027-01-01' }),
+    ]);
+    expect(findBookingForTour(context, 'kerala-hills')?.reference).toBe('SOON');
+  });
+
+  it('ignores cancelled bookings and other tours', () => {
+    const context = contextWith([
+      booking({ reference: 'X', status: 'cancelled' }),
+      booking({ reference: 'Y', tour_slug: 'goa' }),
+    ]);
+    expect(findBookingForTour(context, 'kerala-hills')).toBeNull();
+  });
+});
+
+describe('quotes in the lookup', () => {
+  const QUOTE = {
+    reference: 'Q-ABC12345',
+    stage: 'quote_ready',
+    tour_title: 'The Kerala Odyssey',
+    tour_slug: 'the-kerala-odyssey',
+    quote_path: '/quote/tok123',
+    payment_kind: null,
+    amount_due: null,
+    due_date: null,
+  };
+
+  it('parses quote requests and finds the one for a tour', () => {
+    const context = parseCustomerContext({ ...FOUND, quotes: [QUOTE] }) as CustomerContext;
+    expect(findQuoteForTour(context, 'the-kerala-odyssey')).toMatchObject({
+      reference: 'Q-ABC12345',
+      stage: 'quote_ready',
+      quotePath: '/quote/tok123',
+    });
+    expect(findQuoteForTour(context, 'goa')).toBeNull();
+  });
+
+  it('drops unknown stages and any quote link that is not a path on our site', () => {
+    const context = parseCustomerContext({
+      ...FOUND,
+      quotes: [
+        { ...QUOTE, stage: 'mystery' },
+        { ...QUOTE, reference: 'Q-2', quote_path: 'https://evil.example/quote/x' },
+      ],
+    }) as CustomerContext;
+    expect(context.quotes).toHaveLength(1);
+    expect(context.quotes[0].quotePath).toBeNull();
+  });
+
+  it('has no quotes when the backend sends none', () => {
+    expect((parseCustomerContext(FOUND) as CustomerContext).quotes).toEqual([]);
   });
 });

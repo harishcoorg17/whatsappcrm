@@ -1,5 +1,5 @@
 -- ============================================================
--- Amstago WhatsApp templates the Backend sends by name (7) — saved as DRAFT
+-- Amstago WhatsApp templates the Backend sends by name (8) — saved as DRAFT
 --
 -- Only templates with NO equivalent in amstago_message_templates.sql or in the
 -- live message_templates table are listed here. Templates whose purpose is
@@ -76,6 +76,16 @@ The full day-wise plan, hotels and transport are in our email. Please reply quot
      $t$Amstago · Travel made social$t$,
      $j$[{"type":"QUICK_REPLY","text":"Will quote"},{"type":"QUICK_REPLY","text":"Cannot quote"}]$j$::jsonb,
      $j${"body":["Ravi","RFQ-7B0F89DF","7-Day Andaman Circuit","14 Dec 2026 · 7 days","2 adults","Port Blair, Havelock, Neil Island"]}$j$::jsonb),
+    -- amstago_dmc_quote_request_pdf (Utility) · Backend: dmcRequestWhatsapp.ts (DMC_REQUEST_TEMPLATE), rate request with the request PDF
+    -- DOCUMENT header: the Backend attaches the PDF at send time; Meta gets a sample PDF on submit.
+    ('amstago_dmc_quote_request_pdf', 'Utility', 'en_US', 'document',
+     NULL,
+     $t$Hi {{1}}, Amstago needs your best net rate for request {{2}}: {{3}}, {{4}}, {{5}}, covering {{6}}.
+
+Hotel option: {{7}}. The full day-wise plan is in the attached PDF. Please reply quoting {{2}}.$t$,
+     $t$Amstago · Travel made social$t$,
+     $j$[{"type":"QUICK_REPLY","text":"Will quote"},{"type":"QUICK_REPLY","text":"Cannot quote"}]$j$::jsonb,
+     $j${"body":["Ravi","RFQ-7B0F89DF","7-Day Andaman Circuit","14 Dec 2026 · 7 days","2 adults","Port Blair, Havelock, Neil Island","3-star hotels"]}$j$::jsonb),
     -- amstago_admin_new_booking (Utility) · Backend: adminBookingAlerts.ts, internal alert to admins
     ('amstago_admin_new_booking', 'Utility', 'en_US', 'text',
      $t$New booking$t$,
@@ -126,7 +136,7 @@ ON CONFLICT (user_id, name, language) DO NOTHING;
 SELECT name, category, status
 FROM message_templates
 WHERE user_id = (SELECT owner_user_id FROM crm_tenants WHERE slug = 'amstago-tours')
-  AND name IN ('amstago_quote_ready', 'amstago_payment_request', 'amstago_dmc_quote_request',
+  AND name IN ('amstago_quote_ready', 'amstago_payment_request', 'amstago_dmc_quote_request', 'amstago_dmc_quote_request_pdf',
                'amstago_admin_new_booking', 'amstago_saved_tour_fixed',
                'amstago_saved_tour_flexible', 'complete_profile')
 ORDER BY category, name;

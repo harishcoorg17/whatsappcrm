@@ -87,6 +87,12 @@ interface WhatsAppMessage {
     button_reply?: { id: string; title: string };
     list_reply?: { id: string; title: string; description?: string };
   };
+  /** Template quick-reply button tap (distinct from `interactive`). */
+  button?: { text?: string; payload?: string };
+  /** Shared contact cards. */
+  contacts?: Array<{ name?: { formatted_name?: string } }>;
+  /** Meta attaches this to `type: "unsupported"` messages (e.g. code 131051). */
+  errors?: Array<{ code?: number; title?: string; message?: string }>;
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string };
   /** Click-to-WhatsApp ad referral, on the first message after an ad click. */
@@ -1227,6 +1233,36 @@ async function parseMessageContent(
       }
       return { ...empty, contentText: '[Interactive reply]' };
     }
+
+    case 'button':
+      // Customer tapped a quick-reply button on one of our templates.
+      return {
+        ...empty,
+        contentText: message.button?.text || message.button?.payload || '[Button reply]',
+        interactiveReplyId: message.button?.payload ?? null,
+      };
+
+    case 'contacts': {
+      const names = (message.contacts ?? [])
+        .map((c) => c.name?.formatted_name)
+        .filter(Boolean)
+        .join(', ');
+      return { ...empty, contentText: `[Shared contact${names ? `: ${names}` : ''}]` };
+    }
+
+    case 'unsupported':
+      // Meta sends this (error 131051) for things the Cloud API cannot
+      // relay: polls, view-once media, some forwarded/ephemeral content.
+      console.warn(
+        '[webhook] unsupported inbound message',
+        message.id,
+        JSON.stringify(message.errors ?? [])
+      );
+      return {
+        ...empty,
+        contentText:
+          '[Message type not supported by WhatsApp Business — ask the customer to resend as text, photo or voice note]',
+      };
 
     default:
       return {

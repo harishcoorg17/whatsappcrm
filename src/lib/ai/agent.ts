@@ -16,6 +16,24 @@ import { saveLead } from './lead';
 import { loadPartnerType, savePartnerType } from './partner';
 import { loadTourKnowledge } from './tour-facts';
 import {
+  bookedTourFromContext,
+  bookedTourKnowledge,
+  buildBookedTourQuestion,
+  loadContactCustomer,
+} from './booked-tour';
+import {
+  buildQuoteQuestion,
+  quotedTourFromContext,
+  quoteKnowledge,
+} from './quoted-tour';
+import {
+  enquirySlug,
+  findLatestTourEnquiry,
+  parseTourEnquiry,
+  type TourEnquiry,
+} from './tour-enquiry';
+import type { CustomerContext } from '@/lib/flows/customer-context';
+import {
   callProvider,
   DEFAULT_MODELS,
   isAiProvider,
@@ -239,6 +257,33 @@ async function sendAiText(input: RunAiAgentInput, text: string): Promise<void> {
   });
 }
 
+/**
+ * For a customer who came from a tour page saying they booked it or asked for
+ * a quote: the question to ask first, and what the AI should know afterwards.
+ */
+function tourPageContext(
+  enquiry: TourEnquiry,
+  customer: CustomerContext | null
+): { question: string; knowledge: string } | null {
+  const slug = enquirySlug(enquiry);
+  const enquiryTitle = enquiry.title;
+  if (enquiry.booked) {
+    const bookedTour = bookedTourFromContext(customer, slug);
+    return {
+      question: buildBookedTourQuestion({ enquiryTitle, bookedTour }),
+      knowledge: bookedTourKnowledge({ enquiryTitle, bookedTour }),
+    };
+  }
+  if (enquiry.quoteRequested) {
+    const quotedTour = quotedTourFromContext(customer, slug);
+    return {
+      question: buildQuoteQuestion({ enquiryTitle, quotedTour }),
+      knowledge: quoteKnowledge({ enquiryTitle, quotedTour }),
+    };
+  }
+  return null;
+}
+
 export async function runAiAgent(
   input: RunAiAgentInput
 ): Promise<AiAgentOutcome> {
@@ -324,19 +369,42 @@ export async function runAiAgent(
       input.userId,
       input.contactId
     );
+    const isCustomerChat = !knownPartner && !input.outreach;
+    const customerTexts = [
+      ...history
+        .filter((m) => m.sender_type === 'customer')
+        .map((m) => m.content_text),
+      customerText,
+    ];
+
+    // A traveller who booked (or asked a quote for) a tour and tapped
+    // WhatsApp on its page: check it against their number, then ask (without
+    // the model) what they would like before answering anything.
+    const enquiry = isCustomerChat ? findLatestTourEnquiry(customerTexts) : null;
+    const customer =
+      enquiry && (enquiry.booked || enquiry.quoteRequested)
+        ? await loadContactCustomer({
+            db: input.db,
+            conversationId: input.conversationId,
+            contactId: input.contactId,
+          })
+        : null;
+    const page = enquiry ? tourPageContext(enquiry, customer) : null;
+    const justArrived = parseTourEnquiry(customerText);
+    if (page && (justArrived?.booked || justArrived?.quoteRequested)) {
+      await sendAiText(input, page.question);
+      return 'replied';
+    }
+
     // A customer who came from a tour page gets answers about that tour.
-    const tourFacts = knownPartner || input.outreach
-      ? ''
-      : await loadTourKnowledge({
-      db: input.db,
-      conversationId: input.conversationId,
-      customerTexts: [
-        ...history
-          .filter((m) => m.sender_type === 'customer')
-          .map((m) => m.content_text),
-        customerText,
-      ],
-    });
+    const tourFacts = isCustomerChat
+      ? await loadTourKnowledge({
+          db: input.db,
+          conversationId: input.conversationId,
+          customerTexts,
+        })
+      : '';
+    const bookingFacts = page?.knowledge ?? '';
     const messages = toChatMessages(
       transcript
         ? [
@@ -358,7 +426,7 @@ export async function runAiAgent(
       system: buildSystemPrompt({
         businessName: config.name?.trim() || 'this business',
         instructions: config.ai_instructions,
-        knowledge: [config.ai_knowledge, tourFacts]
+        knowledge: [config.ai_knowledge, tourFacts, bookingFacts]
           .filter((part) => part?.trim())
           .join('\n\n'),
         leadCapture: !!config.ai_lead_capture && !knownPartner && !input.outreach,

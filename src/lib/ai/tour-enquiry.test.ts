@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  enquirySlug,
   findLatestTourEnquiry,
   parseTourEnquiry,
   titleToSlug,
@@ -13,13 +14,16 @@ describe('parseTourEnquiry', () => {
     expect(parseTourEnquiry(KERALA)).toEqual({
       title: 'Kerala Itinerary 7 Days',
       days: 7,
+      booked: false,
+      quoteRequested: false,
+      slug: null,
     });
   });
 
   it('works without the days suffix or the word "the"', () => {
     expect(
       parseTourEnquiry('Thinking about Goa Beach Escape for my next trip.')
-    ).toEqual({ title: 'Goa Beach Escape', days: null });
+    ).toEqual({ title: 'Goa Beach Escape', days: null, booked: false, quoteRequested: false, slug: null });
   });
 
   it('ignores case and extra spaces', () => {
@@ -27,7 +31,7 @@ describe('parseTourEnquiry', () => {
       parseTourEnquiry(
         'THINKING ABOUT THE  Spiti   Valley (9 Days) FOR MY NEXT TRIP'
       )
-    ).toEqual({ title: 'Spiti Valley', days: 9 });
+    ).toEqual({ title: 'Spiti Valley', days: 9, booked: false, quoteRequested: false, slug: null });
   });
 
   it.each([
@@ -74,5 +78,64 @@ describe('titleToSlug', () => {
 
   it('caps the length', () => {
     expect(titleToSlug('a '.repeat(200)).length).toBeLessThanOrEqual(100);
+  });
+});
+
+const BOOKED =
+  "Hi Amstago! I've booked The Kerala Odyssey (7 days) and have a question about my trip.\nhttps://amstago.com/tours/the-kerala-odyssey";
+
+describe('parseTourEnquiry for a booked tour', () => {
+  it('reads the booked tour, keeping "The" in its name, and the link slug', () => {
+    expect(parseTourEnquiry(BOOKED)).toEqual({
+      title: 'The Kerala Odyssey',
+      days: 7,
+      booked: true,
+      quoteRequested: false,
+      slug: 'the-kerala-odyssey',
+    });
+  });
+
+  it('accepts a curly apostrophe and no link', () => {
+    expect(
+      parseTourEnquiry('I\u2019ve booked Goa Getaway and have a question')
+    ).toEqual({ title: 'Goa Getaway', days: null, booked: true, quoteRequested: false, slug: null });
+  });
+
+  it('picks up a tour link in an ordinary enquiry too', () => {
+    const enquiry = parseTourEnquiry(
+      'Thinking about the Goa Trip for my next trip. http://localhost:5173/tours/goa-trip-2026'
+    );
+    expect(enquiry?.booked).toBe(false);
+    expect(enquiry?.slug).toBe('goa-trip-2026');
+  });
+});
+
+describe('enquirySlug', () => {
+  it('prefers the link slug over the title', () => {
+    expect(
+      enquirySlug({ title: 'Kerala Odyssey', days: null, booked: true, quoteRequested: false, slug: 'the-kerala-odyssey' })
+    ).toBe('the-kerala-odyssey');
+  });
+
+  it('falls back to a slug made from the title', () => {
+    expect(
+      enquirySlug({ title: 'The Kerala Odyssey', days: null, booked: true, quoteRequested: false, slug: null })
+    ).toBe('the-kerala-odyssey');
+  });
+});
+
+describe('parseTourEnquiry for a requested quote', () => {
+  it('reads the tour, its days and link, and marks it as a quote request', () => {
+    expect(
+      parseTourEnquiry(
+        "Hi Amstago! I've requested a quote for The Kerala Odyssey (7 days) and have a question about it. Ref Q-ABC12345\nhttps://amstago.com/tours/the-kerala-odyssey"
+      )
+    ).toEqual({
+      title: 'The Kerala Odyssey',
+      days: 7,
+      booked: false,
+      quoteRequested: true,
+      slug: 'the-kerala-odyssey',
+    });
   });
 });

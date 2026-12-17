@@ -40,6 +40,8 @@ export interface SendTimeParams {
   headerText?: string;
   /** Override the template's static media URL for this send. */
   headerMediaUrl?: string;
+  /** The name a DOCUMENT header shows to the recipient. */
+  headerMediaFilename?: string;
   /** Alternative: send the media by Meta media id (from prior upload). */
   headerMediaId?: string;
   /**
@@ -65,7 +67,7 @@ type MetaSendParameter =
   | { type: 'text'; text: string }
   | { type: 'image'; image: { link?: string; id?: string } }
   | { type: 'video'; video: { link?: string; id?: string } }
-  | { type: 'document'; document: { link?: string; id?: string } }
+  | { type: 'document'; document: { link?: string; id?: string; filename?: string } }
   | { type: 'coupon_code'; coupon_code: string }
   | { type: 'payload'; payload: string };
 
@@ -153,7 +155,12 @@ function buildHeaderComponent(
         ? { type: 'image', image: mediaPayload }
         : headerType === 'video'
           ? { type: 'video', video: mediaPayload }
-          : { type: 'document', document: mediaPayload },
+          : {
+              type: 'document',
+              document: params.headerMediaFilename?.trim()
+                ? { ...mediaPayload, filename: params.headerMediaFilename.trim() }
+                : mediaPayload,
+            },
     ],
   };
 }

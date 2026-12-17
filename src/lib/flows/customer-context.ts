@@ -57,10 +57,66 @@ export interface BookingContext {
   isUpcoming: boolean;
 }
 
+export const QUOTE_STAGES = [
+  'requested',
+  'quote_ready',
+  'quote_expired',
+  'approved',
+  'payment_due',
+  'confirmed',
+] as const;
+export type QuoteStage = (typeof QUOTE_STAGES)[number];
+
+/** A quote request, as the backend's lookup reports it (one per tour). */
+export interface QuoteContext {
+  reference: string;
+  stage: QuoteStage;
+  tourTitle: string | null;
+  tourSlug: string | null;
+  /** "/quote/<token>" when the traveller can open their quote. */
+  quotePath: string | null;
+  paymentKind: 'advance' | 'balance' | null;
+  amountDue: number | null;
+  dueDate: string | null;
+}
+
 export interface CustomerContext {
   customer: { id: string; name: string | null; firstName: string | null };
   bookingCount: number;
   primary: BookingContext | null;
+  /** Every booking the backend listed (cancelled ones included). */
+  bookings: BookingContext[];
+  /** Live quote requests, one per tour (empty when the backend sends none). */
+  quotes: QuoteContext[];
+}
+
+function parseQuote(raw: unknown): QuoteContext | null {
+  if (raw === null || typeof raw !== 'object') return null;
+  const row = raw as Record<string, unknown>;
+  const reference = asString(row.reference);
+  const stage = row.stage;
+  if (
+    !reference ||
+    typeof stage !== 'string' ||
+    !(QUOTE_STAGES as readonly string[]).includes(stage)
+  ) {
+    return null;
+  }
+  const quotePath = asString(row.quote_path);
+  return {
+    reference,
+    stage: stage as QuoteStage,
+    tourTitle: asString(row.tour_title),
+    tourSlug: asString(row.tour_slug),
+    // Only a path on our own site, never a full URL from the payload.
+    quotePath: quotePath && /^\/quote\/[^/\s]+$/.test(quotePath) ? quotePath : null,
+    paymentKind:
+      row.payment_kind === 'advance' || row.payment_kind === 'balance'
+        ? row.payment_kind
+        : null,
+    amountDue: asNumber(row.amount_due),
+    dueDate: asString(row.due_date),
+  };
 }
 
 const asString = (value: unknown): string | null =>
@@ -120,10 +176,50 @@ export function parseCustomerContext(body: unknown): CustomerContext | null {
     customer: { id, name: asString(c.name), firstName: asString(c.first_name) },
     bookingCount: asNumber(data.booking_count) ?? 0,
     primary: parsePrimary(data.primary),
+    bookings: Array.isArray(data.bookings)
+      ? data.bookings
+          .map(parsePrimary)
+          .filter((b): b is BookingContext => b !== null)
+      : [],
+    quotes: Array.isArray(data.quotes)
+      ? data.quotes
+          .map(parseQuote)
+          .filter((q): q is QuoteContext => q !== null)
+      : [],
   };
 }
 
-const rupees = (amount: number): string =>
+/** The customer's quote request for one tour, or null. */
+export function findQuoteForTour(
+  context: CustomerContext,
+  tourSlug: string
+): QuoteContext | null {
+  const slug = tourSlug.toLowerCase();
+  return (
+    context.quotes.find((q) => q.tourSlug?.toLowerCase() === slug) ?? null
+  );
+}
+
+/**
+ * The customer's booking for one tour: an upcoming one first (soonest), else
+ * the latest past one. Cancelled bookings never count.
+ */
+export function findBookingForTour(
+  context: CustomerContext,
+  tourSlug: string
+): BookingContext | null {
+  const slug = tourSlug.toLowerCase();
+  const forTour = context.bookings.filter(
+    (b) => b.tourSlug?.toLowerCase() === slug && b.status !== 'cancelled'
+  );
+  const byStart = (a: BookingContext, b: BookingContext) =>
+    (a.startDate ?? '9999-12-31').localeCompare(b.startDate ?? '9999-12-31');
+  const upcoming = forTour.filter((b) => b.isUpcoming).sort(byStart);
+  if (upcoming.length > 0) return upcoming[0];
+  return [...forTour].sort((a, b) => byStart(b, a))[0] ?? null;
+}
+
+export const rupees = (amount: number): string =>
   `₹${Math.round(amount).toLocaleString('en-IN')}`;
 
 function dayParts(
@@ -138,7 +234,7 @@ function dayParts(
   };
 }
 
-function formatTripDates(start: string | null, end: string | null): string {
+export function formatTripDates(start: string | null, end: string | null): string {
   const from = start ? dayParts(start) : null;
   const to = end ? dayParts(end) : null;
   if (!from) return 'dates to be confirmed';
@@ -157,7 +253,7 @@ function formatTripDates(start: string | null, end: string | null): string {
   return `${label(from)} ${EN_DASH} ${label(to)}`;
 }
 
-function paymentText(booking: BookingContext): string {
+export function paymentText(booking: BookingContext): string {
   switch (booking.paymentStatus) {
     case 'paid':
       return `Your booking is paid in full (${rupees(booking.amountPaid)}).`;
@@ -170,7 +266,7 @@ function paymentText(booking: BookingContext): string {
   }
 }
 
-function statusText(status: string): string {
+export function statusText(status: string): string {
   switch (status) {
     case 'confirmed':
     case 'approved':

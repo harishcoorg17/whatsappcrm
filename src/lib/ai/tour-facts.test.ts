@@ -83,7 +83,7 @@ describe('fetchTourFacts', () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
     const text = await fetchTourFacts({
       apiBase: 'https://api.example.com/api/',
-      title: 'Kerala Itinerary 7 Days',
+      slug: 'kerala-itinerary-7-days',
       fetchImpl,
     });
     expect(fetchImpl.mock.calls[0][0]).toBe(
@@ -98,7 +98,7 @@ describe('fetchTourFacts', () => {
     expect(
       await fetchTourFacts({
         apiBase: 'https://api.example.com/api',
-        title: 'Nowhere',
+        slug: 'nowhere',
         fetchImpl,
       })
     ).toBeNull();
@@ -109,7 +109,7 @@ describe('fetchTourFacts', () => {
     expect(
       await fetchTourFacts({
         apiBase: 'https://api.example.com/api',
-        title: 'Kerala',
+        slug: 'kerala',
         fetchImpl,
       })
     ).toBeNull();
@@ -119,7 +119,7 @@ describe('fetchTourFacts', () => {
     const fetchImpl = vi.fn();
     const text = await fetchTourFacts({
       apiBase: 'https://api.example.com/api',
-      title: 'Kerala',
+      slug: 'kerala',
       fetchImpl,
       hostGuard: async () => false,
     });
@@ -132,7 +132,7 @@ describe('fetchTourFacts', () => {
     expect(
       await fetchTourFacts({
         apiBase: 'http://api.example.com/api',
-        title: 'Kerala',
+        slug: 'kerala',
         fetchImpl,
       })
     ).toBeNull();

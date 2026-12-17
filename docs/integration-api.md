@@ -53,6 +53,8 @@ Content-Type: application/json
 | `reference` | yes | **Your** unique id for this message, up to 128 chars. |
 | `params` | if the template has variables | One string per body `{{n}}`, in order. The count must match. |
 | `header_text` | no | Only for a template whose header has a variable. |
+| `header_media_url` | no | Only for a template with an image, video or document header: an https link Meta downloads the file from. |
+| `header_media_filename` | no | The file name shown for a document header. |
 | `button_params` | no | `{ "1": "value" }` for a URL button with a `{{1}}` suffix. |
 | `contact_name` | no | Used when the customer is new to the CRM. |
 
