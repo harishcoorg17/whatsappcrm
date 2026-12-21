@@ -40,6 +40,7 @@ import { MessageComposer } from './message-composer';
 import { TemplatePicker } from './template-picker';
 import { buildReplyPreview } from './reply-quote';
 import { toast } from 'sonner';
+import { describeAssignmentNotice, type AssignmentNotice } from '@/lib/assignment/assignment-message';
 
 interface ReplyDraft {
   id: string;
@@ -708,21 +709,31 @@ export function MessageThread({
     async (agentId: string | null) => {
       if (!conversation) return;
 
-      const supabase = createClient();
-      const { error } = await supabase
-        .from('conversations')
-        .update({ assigned_agent_id: agentId })
-        .eq('id', conversation.id);
-
-      if (error) {
+      // The server saves it and, for a new assignee, tells the customer who to contact.
+      let result: { notice?: AssignmentNotice | null; error?: string } = {};
+      try {
+        const res = await fetch(`/api/conversations/${conversation.id}/assign`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ agent_id: agentId }),
+        });
+        result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error ?? 'Request failed');
+      } catch (error) {
         console.error('Failed to update assignment:', error);
-        toast.error('Failed to update assignment');
+        toast.error(error instanceof Error && error.message !== 'Request failed' ? error.message : 'Failed to update assignment');
         return;
       }
 
       onAssignChange(conversation.id, agentId);
+      if (agentId) {
+        const agentName = profiles.find((p) => p.user_id === agentId)?.full_name || 'the agent';
+        const summary = describeAssignmentNotice(result.notice ?? null, agentName);
+        if (summary.ok) toast.success(summary.text);
+        else toast.warning(summary.text);
+      }
     },
-    [conversation, onAssignChange]
+    [conversation, onAssignChange, profiles]
   );
 
   // Empty state — same WhatsApp-style doodle background as the active

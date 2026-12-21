@@ -19,6 +19,7 @@ interface TeamMember {
   user_id: string;
   email: string | null;
   full_name: string | null;
+  phone: string | null;
   role: MemberRole;
 }
 
@@ -126,6 +127,26 @@ export function TeamDialog({ tenant, onClose }: TeamDialogProps) {
     void load();
   };
 
+  const savePhone = async (member: TeamMember, value: string) => {
+    if (!base || value.trim() === (member.phone ?? '')) return;
+    setBusyId(member.user_id);
+    const result = await request<{ member: { phone: string | null } }>(
+      `${base}/${member.user_id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ phone: value }),
+      }
+    );
+    setBusyId(null);
+    if (!result.ok) {
+      toast.error(result.error);
+      void load();
+      return;
+    }
+    toast.success(value.trim() ? 'Phone number saved' : 'Phone number removed');
+    void load();
+  };
+
   const removeMember = async (member: TeamMember) => {
     if (!base) return;
     const name = member.full_name ?? member.email ?? 'this person';
@@ -187,6 +208,18 @@ export function TeamDialog({ tenant, onClose }: TeamDialogProps) {
                   {m.full_name && m.email && (
                     <p className="truncate text-xs text-slate-400">{m.email}</p>
                   )}
+                  <input
+                    key={`${m.user_id}:${m.phone ?? ''}`}
+                    aria-label={`Phone for ${m.email ?? 'member'}`}
+                    defaultValue={m.phone ?? ''}
+                    disabled={busyId === m.user_id}
+                    placeholder="Phone customers can reach, e.g. +91 98765 43210"
+                    onBlur={(e) => void savePhone(m, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                    }}
+                    className="mt-1.5 w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 placeholder:text-slate-500"
+                  />
                 </div>
                 {m.role === 'owner' ? (
                   <span className="bg-primary/15 text-primary rounded-full px-2 py-0.5 text-[10px] font-semibold">

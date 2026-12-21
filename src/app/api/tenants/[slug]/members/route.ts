@@ -32,6 +32,7 @@ interface ProfileRow {
   user_id: string;
   full_name: string | null;
   email: string | null;
+  phone: string | null;
 }
 
 const isRole = (value: unknown): value is Role =>
@@ -68,7 +69,7 @@ export async function GET(_request: NextRequest, context: Context) {
     const { data: profiles } = ids.length
       ? await auth.db
           .from('profiles')
-          .select('user_id, full_name, email')
+          .select('user_id, full_name, email, phone')
           .in('user_id', ids)
       : { data: [] as ProfileRow[] };
     const byUser = new Map(
@@ -78,6 +79,7 @@ export async function GET(_request: NextRequest, context: Context) {
       user_id: userId,
       email: byUser.get(userId)?.email ?? null,
       full_name: byUser.get(userId)?.full_name ?? null,
+      phone: byUser.get(userId)?.phone ?? null,
     });
 
     return NextResponse.json({
