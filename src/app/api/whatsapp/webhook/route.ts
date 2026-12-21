@@ -24,6 +24,11 @@ import {
   thankYouSentRecently,
 } from '@/lib/ai/outreach';
 import { engineSendText } from '@/lib/flows/meta-send';
+import {
+  UNSUPPORTED_AUTO_REPLY,
+  buildUnsupportedText,
+  unsupportedReplySentRecently,
+} from '@/lib/whatsapp/unsupported-message';
 import { parseTourEnquiry } from '@/lib/ai/tour-enquiry';
 import { isAiReady } from '@/lib/ai/tour-facts';
 import { persistAdReferral } from '@/lib/whatsapp/referral-store';
@@ -926,6 +931,26 @@ async function processMessage(
   )
     return;
 
+  // Meta could not relay this message, so there is nothing for flows, AI or
+  // automations to read. Ask the customer to resend, at most once a day.
+  if (message.type === 'unsupported') {
+    const alreadyAsked = await unsupportedReplySentRecently(
+      supabaseAdmin(),
+      conversation.id
+    );
+    if (!alreadyAsked) {
+      await engineSendText({
+        userId,
+        conversationId: conversation.id,
+        contactId: contactRecord.id,
+        text: UNSUPPORTED_AUTO_REPLY,
+      }).catch((err) =>
+        console.error('[webhook] unsupported-message reply failed:', err)
+      );
+    }
+    return;
+  }
+
   // If this contact was a recent broadcast recipient, flag the reply
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).
@@ -969,26 +994,27 @@ async function processMessage(
     !interactiveReplyId &&
     !!parseTourEnquiry(contentText ?? message.text?.body) &&
     (await isAiReady(supabaseAdmin(), tenantId));
-  const flowResult = tourEnquiryForAi || outreach
-    ? { consumed: false }
-    : await dispatchInboundToFlows({
-        userId,
-        contactId: contactRecord.id,
-        conversationId: conversation.id,
-        message: interactiveReplyId
-          ? {
-              kind: 'interactive_reply',
-              reply_id: interactiveReplyId,
-              reply_title: contentText ?? '',
-              meta_message_id: message.id,
-            }
-          : {
-              kind: 'text',
-              text: contentText ?? message.text?.body ?? '',
-              meta_message_id: message.id,
-            },
-        isFirstInboundMessage,
-      });
+  const flowResult =
+    tourEnquiryForAi || outreach
+      ? { consumed: false }
+      : await dispatchInboundToFlows({
+          userId,
+          contactId: contactRecord.id,
+          conversationId: conversation.id,
+          message: interactiveReplyId
+            ? {
+                kind: 'interactive_reply',
+                reply_id: interactiveReplyId,
+                reply_title: contentText ?? '',
+                meta_message_id: message.id,
+              }
+            : {
+                kind: 'text',
+                text: contentText ?? message.text?.body ?? '',
+                meta_message_id: message.id,
+              },
+          isFirstInboundMessage,
+        });
   const flowConsumed = flowResult.consumed;
 
   // AI agent: when no bot flow took the message and the tenant switched the
@@ -1238,7 +1264,8 @@ async function parseMessageContent(
       // Customer tapped a quick-reply button on one of our templates.
       return {
         ...empty,
-        contentText: message.button?.text || message.button?.payload || '[Button reply]',
+        contentText:
+          message.button?.text || message.button?.payload || '[Button reply]',
         interactiveReplyId: message.button?.payload ?? null,
       };
 
@@ -1247,7 +1274,10 @@ async function parseMessageContent(
         .map((c) => c.name?.formatted_name)
         .filter(Boolean)
         .join(', ');
-      return { ...empty, contentText: `[Shared contact${names ? `: ${names}` : ''}]` };
+      return {
+        ...empty,
+        contentText: `[Shared contact${names ? `: ${names}` : ''}]`,
+      };
     }
 
     case 'unsupported':
@@ -1260,8 +1290,7 @@ async function parseMessageContent(
       );
       return {
         ...empty,
-        contentText:
-          '[Message type not supported by WhatsApp Business — ask the customer to resend as text, photo or voice note]',
+        contentText: buildUnsupportedText(message.errors),
       };
 
     default:
@@ -1304,7 +1333,8 @@ async function findOrCreateContact(
 
   // Use phonesMatch for flexible matching
   const existingContact = contacts?.find(
-    (c: ContactRow) => !isGroupContactPhone(c.phone) && phonesMatch(c.phone, phone)
+    (c: ContactRow) =>
+      !isGroupContactPhone(c.phone) && phonesMatch(c.phone, phone)
   );
 
   if (existingContact) {

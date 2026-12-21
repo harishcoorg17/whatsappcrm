@@ -82,7 +82,7 @@ The full day-wise plan, hotels and transport are in our email. Please reply quot
      NULL,
      $t$Hi {{1}}, Amstago needs your best net rate for request {{2}}: {{3}}, {{4}}, {{5}}, covering {{6}}.
 
-Hotel option: {{7}}. The full day-wise plan is in the attached PDF. Please reply quoting {{2}}.$t$,
+Hotel option: {{7}}. The full day-wise plan is in the attached PDF. Please reply quoting {{2}} at your earliest convenience.$t$,
      $t$Amstago · Travel made social$t$,
      $j$[{"type":"QUICK_REPLY","text":"Will quote"},{"type":"QUICK_REPLY","text":"Cannot quote"}]$j$::jsonb,
      $j${"body":["Ravi","RFQ-7B0F89DF","7-Day Andaman Circuit","14 Dec 2026 · 7 days","2 adults","Port Blair, Havelock, Neil Island","3-star hotels"]}$j$::jsonb),

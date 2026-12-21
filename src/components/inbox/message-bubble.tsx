@@ -14,8 +14,13 @@ import {
   ImageOff,
   CornerDownLeft,
   ListChecks,
+  AlertTriangle,
 } from 'lucide-react';
 import { format } from 'date-fns';
+import {
+  isUnsupportedText,
+  parseUnsupportedText,
+} from '@/lib/whatsapp/unsupported-message';
 import { formatWhatsAppText } from '@/lib/whatsapp/format-text';
 import { ReplyQuote } from './reply-quote';
 import { MessageReactions } from './message-reactions';
@@ -263,6 +268,23 @@ function MessageContent({ message }: { message: Message }) {
     }
 
     default:
+      if (isUnsupportedText(message.content_text)) {
+        const { detail } = parseUnsupportedText(message.content_text!);
+        return (
+          <div className="flex items-start gap-2 text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+            <div>
+              <p className="font-medium">
+                WhatsApp couldn&apos;t deliver this message
+              </p>
+              <p className="opacity-80">
+                Ask the customer to resend as text, photo or voice note.
+              </p>
+              {detail && <p className="mt-1 text-xs opacity-60">{detail}</p>}
+            </div>
+          </div>
+        );
+      }
       return (
         <p className="text-sm break-words whitespace-pre-wrap">
           <FormattedText
