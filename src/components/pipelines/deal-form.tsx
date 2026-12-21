@@ -32,6 +32,7 @@ import {
 import { toast } from 'sonner';
 import {
   describeAssignmentNotice,
+  type AgentNotice,
   type AssignmentNotice,
 } from '@/lib/assignment/assignment-message';
 
@@ -169,12 +170,14 @@ export function DealForm({
       });
       const body = (await res.json().catch(() => ({}))) as {
         notice?: AssignmentNotice | null;
+        agent_notice?: AgentNotice | null;
         error?: string;
       };
       if (!res.ok) throw new Error(body.error ?? 'Request failed');
       const summary = describeAssignmentNotice(
         body.notice ?? null,
-        assignee.full_name || assignee.email
+        assignee.full_name || assignee.email,
+        body.agent_notice
       );
       if (summary.ok) toast.success(summary.text);
       else toast.warning(summary.text);
